@@ -22,6 +22,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/events")
@@ -59,7 +61,7 @@ public class EventController {
   @Operation(summary = "Cria eventos em lote")
   @ApiResponse(responseCode = "201", description = "Eventos criados")
   public ResponseEntity<List<EventResponseDTO>> salvarEventosLote(
-      @Valid @RequestBody List<EventRequestDTO> eventosRequestDTO) {
+      @RequestBody @Size(min = 1, max = 100) List<@NotNull @Valid EventRequestDTO> eventosRequestDTO) {
     return ResponseEntity.status(HttpStatus.CREATED).body(eventService.salvarEventosLote(eventosRequestDTO));
   }
 

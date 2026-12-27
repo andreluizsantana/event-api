@@ -1,4 +1,5 @@
 package com.project.EventAPI.service;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import com.project.EventAPI.audit.RevisaoEvento;
 import com.project.EventAPI.dto.mapper.EventMapper;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@PreAuthorize("@ownership.history(#p0)")
 @Transactional(readOnly = true)
 public class EventoAuditService {
 
@@ -35,18 +37,16 @@ public class EventoAuditService {
 
   public Page<EventoRevisaoDTO> listarRevisoes(Long eventoId, Pageable pageable) {
     AuditReader reader = AuditReaderFactory.get(entityManager);
-    garantirHistoricoExiste(reader, eventoId);
+    long total = contarRevisoesOuFalhar(reader, eventoId);
 
     @SuppressWarnings("unchecked")
     List<Object[]> resultados = (List<Object[]>) reader.createQuery()
         .forRevisionsOfEntity(Evento.class, false, true)
         .add(AuditEntity.id().eq(eventoId))
         .addOrder(AuditEntity.revisionNumber().desc())
-        .setFirstResult((int) pageable.getOffset())
+        .setFirstResult(offset(pageable))
         .setMaxResults(pageable.getPageSize())
         .getResultList();
-
-    long total = countRevisoes(eventoId);
 
     List<EventoRevisaoDTO> conteudo = resultados.stream()
         .map(this::toDTO)
@@ -57,7 +57,6 @@ public class EventoAuditService {
 
   public EventoRevisaoDTO buscarRevisao(Long eventoId, Long revisaoNum) {
     AuditReader reader = AuditReaderFactory.get(entityManager);
-    garantirHistoricoExiste(reader, eventoId);
     @SuppressWarnings("unchecked")
     List<Object[]> resultados = (List<Object[]>) reader.createQuery()
         .forRevisionsOfEntity(Evento.class, false, true)
@@ -65,6 +64,7 @@ public class EventoAuditService {
         .add(AuditEntity.revisionNumber().eq(revisaoNum))
         .getResultList();
     if (resultados.isEmpty()) {
+      contarRevisoesOuFalhar(reader, eventoId);
       throw new ResourceNotFoundException(
           "Revisão " + revisaoNum + " não encontrada para o evento " + eventoId);
     }
@@ -80,7 +80,6 @@ public class EventoAuditService {
     long fimMs = fim.toInstant().toEpochMilli();
 
     AuditReader reader = AuditReaderFactory.get(entityManager);
-    garantirHistoricoExiste(reader, eventoId);
 
     @SuppressWarnings("unchecked")
     List<Object[]> resultados = (List<Object[]>) reader.createQuery()
@@ -89,11 +88,14 @@ public class EventoAuditService {
         .add(AuditEntity.revisionProperty("timestamp").ge(inicioMs))
         .add(AuditEntity.revisionProperty("timestamp").le(fimMs))
         .addOrder(AuditEntity.revisionNumber().desc())
-        .setFirstResult((int) pageable.getOffset())
+        .setFirstResult(offset(pageable))
         .setMaxResults(pageable.getPageSize())
         .getResultList();
 
-    long total = countRevisoesPorPeriodo(eventoId, inicioMs, fimMs);
+    long total = countRevisoesPorPeriodo(reader, eventoId, inicioMs, fimMs);
+    if (total == 0) {
+      contarRevisoesOuFalhar(reader, eventoId);
+    }
 
     List<EventoRevisaoDTO> conteudo = resultados.stream()
         .map(this::toDTO)
@@ -102,23 +104,27 @@ public class EventoAuditService {
     return new PageImpl<>(conteudo, pageable, total);
   }
 
-  private void garantirHistoricoExiste(AuditReader reader, Long eventoId) {
-    if (reader.getRevisions(Evento.class, eventoId).isEmpty()) {
-      throw new EventNotFoundException(eventoId);
+  private int offset(Pageable pageable) {
+    if (pageable.getOffset() > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("Página fora do intervalo permitido.");
     }
+    return (int) pageable.getOffset();
   }
 
-  private long countRevisoes(Long eventoId) {
-    Number total = (Number) AuditReaderFactory.get(entityManager).createQuery()
+  private long contarRevisoesOuFalhar(AuditReader reader, Long eventoId) {
+    Number total = (Number) reader.createQuery()
         .forRevisionsOfEntity(Evento.class, false, true)
         .add(AuditEntity.id().eq(eventoId))
         .addProjection(AuditEntity.revisionNumber().count())
         .getSingleResult();
+    if (total.longValue() == 0) {
+      throw new EventNotFoundException(eventoId);
+    }
     return total.longValue();
   }
 
-  private long countRevisoesPorPeriodo(Long eventoId, long inicioMs, long fimMs) {
-    Number total = (Number) AuditReaderFactory.get(entityManager).createQuery()
+  private long countRevisoesPorPeriodo(AuditReader reader, Long eventoId, long inicioMs, long fimMs) {
+    Number total = (Number) reader.createQuery()
         .forRevisionsOfEntity(Evento.class, false, true)
         .add(AuditEntity.id().eq(eventoId))
         .add(AuditEntity.revisionProperty("timestamp").ge(inicioMs))
@@ -132,15 +138,10 @@ public class EventoAuditService {
     Evento evento = (Evento) row[0];
     RevisaoEvento rev = (RevisaoEvento) row[1];
     RevisionType tipo = (RevisionType) row[2];
-    return buildDTO(evento, rev, tipo, rev.getId());
-  }
-
-  private EventoRevisaoDTO buildDTO(
-      Evento evento, RevisaoEvento rev, RevisionType tipo, Number revNum) {
     EventResponseDTO dados = evento == null ? null : eventMapper.entityToDto(evento);
 
     return new EventoRevisaoDTO(
-        revNum.longValue(),
+        (long) rev.getId(),
         Instant.ofEpochMilli(rev.getTimestamp()),
         rev.getUsuario(),
         tipo.name(),

@@ -1,0 +1,2 @@
+ALTER TABLE eventos ALTER COLUMN usuario_id SET NOT NULL;
+ALTER TABLE eventos_aud ALTER COLUMN usuario_id SET NOT NULL;

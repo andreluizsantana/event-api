@@ -1,19 +1,24 @@
 package com.project.EventAPI.exception;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
-public class EventGlobalExceptionHandler {
+public class EventGlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(EventGlobalExceptionHandler.class);
 
@@ -29,17 +34,24 @@ public class EventGlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(erro);
   }
 
-  @ExceptionHandler(MethodArgumentNotValidException.class)
-  public ResponseEntity<ValidationErrorResponse> handleValidationErrors(MethodArgumentNotValidException e) {
-    Map<String, String> erros = new HashMap<>();
-    e.getBindingResult().getFieldErrors()
-        .forEach(fieldError -> erros.put(fieldError.getField(), fieldError.getDefaultMessage()));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ValidationErrorResponse(erros));
+  @Override
+  protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
+      HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+    if (ex instanceof MethodArgumentNotValidException validation) {
+      Map<String, String> erros = new HashMap<>();
+      validation.getBindingResult().getFieldErrors()
+          .forEach(error -> erros.put(error.getField(), error.getDefaultMessage()));
+      body = new ValidationErrorResponse(erros);
+    } else {
+      String message = status.is4xxClientError() ? "Requisição inválida." : "Erro interno no servidor.";
+      body = new ErrorResponse(message, status.value());
+    }
+    return super.handleExceptionInternal(ex, body, headers, status, request);
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
-    ErrorResponse erro = new ErrorResponse(e.getMessage(), HttpStatus.BAD_REQUEST.value());
+    ErrorResponse erro = new ErrorResponse("Argumento inválido.", HttpStatus.BAD_REQUEST.value());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
   }
 
@@ -60,15 +72,24 @@ public class EventGlobalExceptionHandler {
 
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException e) {
-    log.warn("Data integrity violation: {}", e.getMostSpecificCause().getMessage());
     ErrorResponse erro = new ErrorResponse("Violação de integridade de dados. Verifique campos únicos ou obrigatórios.",
         HttpStatus.CONFLICT.value());
     return ResponseEntity.status(HttpStatus.CONFLICT).body(erro);
   }
 
+  @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+  public ResponseEntity<ErrorResponse> unauthorized() {
+    return ResponseEntity.status(401).body(new ErrorResponse("Credenciais inválidas.", 401));
+  }
+
+  @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+  public ResponseEntity<ErrorResponse> forbidden() {
+    return ResponseEntity.status(403).body(new ErrorResponse("Acesso negado.", 403));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorResponse> handleGenericException(Exception e) {
-    log.error("Unhandled exception", e);
+    log.error("Unhandled exception: {} at {}", e.getClass().getName(), Arrays.toString(e.getStackTrace()));
     ErrorResponse erro = new ErrorResponse("Erro interno no servidor.", HttpStatus.INTERNAL_SERVER_ERROR.value());
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(erro);
   }
