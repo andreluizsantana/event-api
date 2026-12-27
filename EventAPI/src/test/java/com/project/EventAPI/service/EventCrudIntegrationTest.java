@@ -14,6 +14,8 @@ import com.project.EventAPI.enums.Status;
 import com.project.EventAPI.exception.DateEventInvalidException;
 import com.project.EventAPI.support.AbstractIntegrationTest;
 
+@org.springframework.security.test.context.support.WithMockUser(username = "9000")
+@org.springframework.test.context.jdbc.Sql(statements = "INSERT INTO usuarios(id,nome,email,password_hash) VALUES (9000,'Teste','test@example.invalid','!') ON CONFLICT DO NOTHING")
 class EventCrudIntegrationTest extends AbstractIntegrationTest {
 
   @Autowired

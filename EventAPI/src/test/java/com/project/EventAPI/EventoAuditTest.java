@@ -21,6 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.data.domain.PageRequest;
 
+@org.springframework.security.test.context.support.WithMockUser(username = "9000")
+@org.springframework.test.context.jdbc.Sql(statements = "INSERT INTO usuarios(id,nome,email,password_hash) VALUES (9000,'Teste','test@example.invalid','!') ON CONFLICT DO NOTHING")
 class EventoAuditTest extends AbstractIntegrationTest {
 
   @Autowired
@@ -40,6 +42,7 @@ class EventoAuditTest extends AbstractIntegrationTest {
 
   private Evento criarEvento(String titulo, String descricao, Status status) {
     Evento evento = new Evento();
+    evento.assignOwner(9000L);
     evento.setTitulo(titulo);
     evento.setDescricaoEvento(descricao);
     evento.setPrevisaoInicio(LocalDateTime.now());
@@ -141,6 +144,10 @@ class EventoAuditTest extends AbstractIntegrationTest {
         agora.minusMinutes(1), agora.plusMinutes(1), PageRequest.of(0, 10));
 
     assertThat(resultado.getContent()).hasSize(1);
+    assertThat(eventoAuditService.listarRevisoesPorPeriodo(eventoId,
+        agora.minusDays(2), agora.minusDays(1), PageRequest.of(0, 10))).isEmpty();
+    assertThatThrownBy(() -> eventoAuditService.listarRevisoes(eventoId,
+        PageRequest.of(Integer.MAX_VALUE, 10))).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

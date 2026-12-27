@@ -35,6 +35,16 @@ import com.project.EventAPI.repository.ItemEventoRepository;
 
 @ExtendWith(MockitoExtension.class)
 class EventServiceTest {
+  @org.junit.jupiter.api.BeforeEach
+  void authenticate() {
+    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+        new org.springframework.security.authentication.TestingAuthenticationToken("9000", null, "ROLE_ADMIN"));
+  }
+
+  @org.junit.jupiter.api.AfterEach
+  void clearContext() {
+    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+  }
 
   @Mock
   private EventRepository eventRepository;

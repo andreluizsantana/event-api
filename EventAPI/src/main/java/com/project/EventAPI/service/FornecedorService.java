@@ -1,4 +1,5 @@
 package com.project.EventAPI.service;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +17,7 @@ import com.project.EventAPI.repository.EventRepository;
 import com.project.EventAPI.repository.FornecedorRepository;
 
 @Service
+@PreAuthorize("@ownership.check(#p0)")
 @Transactional
 public class FornecedorService {
 

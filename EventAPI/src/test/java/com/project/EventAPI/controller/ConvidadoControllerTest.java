@@ -1,4 +1,5 @@
 package com.project.EventAPI.controller;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
@@ -21,6 +22,7 @@ import com.project.EventAPI.dto.response.ConvidadoResponseDTO;
 import com.project.EventAPI.exception.ResourceNotFoundException;
 import com.project.EventAPI.service.ConvidadoService;
 
+@org.springframework.security.test.context.support.WithMockUser(username = "9000")
 @WebMvcTest(ConvidadoController.class)
 class ConvidadoControllerTest {
 
@@ -65,7 +67,7 @@ class ConvidadoControllerTest {
   void deveCriarConvidado() throws Exception {
     when(convidadoService.salvar(eq(1L), any())).thenReturn(response());
 
-    mockMvc.perform(post("/api/events/1/convidados").contentType(MediaType.APPLICATION_JSON)
+    mockMvc.perform(post("/api/events/1/convidados").with(csrf()).contentType(MediaType.APPLICATION_JSON)
         .content("""
             { "nome": "Ana", "email": "ana@teste.com" }
             """))
@@ -75,7 +77,7 @@ class ConvidadoControllerTest {
 
   @Test
   void deveRetornar400QuandoNomeVazio() throws Exception {
-    mockMvc.perform(post("/api/events/1/convidados").contentType(MediaType.APPLICATION_JSON)
+    mockMvc.perform(post("/api/events/1/convidados").with(csrf()).contentType(MediaType.APPLICATION_JSON)
         .content("""
             { "nome": "" }
             """))
@@ -85,7 +87,7 @@ class ConvidadoControllerTest {
 
   @Test
   void deveDeletarConvidado() throws Exception {
-    mockMvc.perform(delete("/api/events/1/convidados/1"))
+    mockMvc.perform(delete("/api/events/1/convidados/1").with(csrf()))
         .andExpect(status().isNoContent());
   }
 }

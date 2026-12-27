@@ -41,6 +41,14 @@ public class Evento implements Serializable {
   @SequenceGenerator(name = "evento_seq", sequenceName = "evento_sequence", initialValue = 1, allocationSize = 1)
   private Long id;
 
+  @Column(name = "usuario_id", nullable = false, updatable = false)
+  private Long ownerId;
+
+  public void assignOwner(long id) {
+    if (ownerId != null) throw new IllegalStateException("Evento já possui proprietário");
+    ownerId = id;
+  }
+
   @Version
   private Long version;
 

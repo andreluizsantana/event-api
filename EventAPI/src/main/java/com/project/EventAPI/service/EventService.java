@@ -1,4 +1,6 @@
 package com.project.EventAPI.service;
+import com.project.EventAPI.security.CurrentUser;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -54,24 +56,33 @@ public class EventService {
 
   @Transactional(readOnly = true)
   public Page<EventResponseDTO> listarEventos(Pageable pageable) {
-    Page<Evento> eventos = eventRepository.findAll(pageable);
+    Page<Evento> eventos = CurrentUser.admin() ? eventRepository.findAll(pageable)
+        : eventRepository.findByOwnerId(CurrentUser.id(), pageable);
     return eventos.map(eventMapper::entityToDto);
   }
 
   @Transactional(readOnly = true)
+  @PreAuthorize("@ownership.check(#p0)")
   public EventResponseDTO buscarID(Long id) {
     Evento evento = eventRepository.findById(id).orElseThrow(() -> new EventNotFoundException(id));
     return eventMapper.entityToDto(evento);
   }
 
+  private Evento newEvent(EventRequestDTO dto) {
+    Evento event = eventMapper.dtoToEntity(dto);
+    event.assignOwner(CurrentUser.id());
+    return event;
+  }
+
   public EventResponseDTO salvarEvento(EventRequestDTO dto) {
     validaEvento(dto);
-    Evento evento = eventMapper.dtoToEntity(dto);
+    Evento evento = newEvent(dto);
     Evento eventoSalvo = eventRepository.save(evento);
     return eventMapper.entityToDto(eventoSalvo);
   }
 
   @Transactional
+  @PreAuthorize("@ownership.check(#p0)")
   public EventResponseDTO atualizarEvento(Long id, EventUpdateDTO dto) {
     Evento eventoExistente = eventRepository.findById(id)
         .orElseThrow(() -> new EventNotFoundException(id));
@@ -84,11 +95,12 @@ public class EventService {
 
   public List<EventResponseDTO> salvarEventosLote(List<EventRequestDTO> eventosDto) {
     eventosDto.forEach(this::validaEvento);
-    List<Evento> eventos = eventosDto.stream().map(eventMapper::dtoToEntity).toList();
+    List<Evento> eventos = eventosDto.stream().map(this::newEvent).toList();
     List<Evento> eventosSalvos = eventRepository.saveAll(eventos);
     return eventosSalvos.stream().map(eventMapper::entityToDto).toList();
   }
 
+  @PreAuthorize("@ownership.check(#p0)")
   public void deletarEvento(Long id) {
     if (!eventRepository.existsById(id)) {
       throw new EventNotFoundException(id);
